@@ -1,0 +1,40 @@
+#add "core";
+#add "array";
+
+main() {
+    // Цикл for: разделители — запятые.
+    for (i32 i = 0, i < 5, i+) {
+        show << "i = " << i;
+    }
+
+    // Шаг можно опустить — счётчик увеличивается на единицу.
+    for (i32 i = 0, i < 3) {
+        show << "step " << i;
+    }
+
+    // while.
+    let n = 0;
+    while (n < 3) {
+        show << "n = " << n;
+        n+;
+    }
+
+    // each по списку.
+    each (x in [10, 20, 30]) {
+        show << x;
+    }
+
+    // repeat — повтор указанное число раз.
+    repeat (2) {
+        show << "again";
+    }
+
+    // skip и stop.
+    let total = 0;
+    for (i32 i = 0, i < 10, i+) {
+        if (i == 3) { skip; }
+        if (i == 7) { stop; }
+        total = total + i;
+    }
+    show << total;
+}

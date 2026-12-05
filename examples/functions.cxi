@@ -1,0 +1,35 @@
+#add "core";
+
+// Перегрузка по типам параметров.
+fn add(i32 a, i32 b) -> i32 {
+    return a + b;
+}
+
+fn add(f64 a, f64 b) -> f64 {
+    return a + b;
+}
+
+// Рекурсия.
+fn fact(i64 n) -> i64 {
+    if (n <= 1) { return 1; }
+    return n * fact(n - 1);
+}
+
+fn fib(i64 n) -> i64 {
+    if (n < 2) { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+
+// Аргумент по умолчанию.
+fn greet(str name, str greeting = "Hello") -> str {
+    return greeting + ", " + name + "!";
+}
+
+main() {
+    show << add(2, 3);
+    show << add(2.5, 3.5);
+    show << fact(10);
+    show << fib(15);
+    show << greet("C Xi");
+    show << greet("C Xi", "Hi");
+}

@@ -1,0 +1,22 @@
+#add "core";
+#add "file";
+
+main() {
+    let path = "cxi_example.txt";
+
+    write(path, "first line\nsecond line\n");
+    show << exists(path);
+    show << size(path);
+
+    append(path, "third line\n");
+    show << read(path);
+
+    let lines = read_lines(path);
+    show << length(lines);
+    each (line in lines) {
+        show << "> " << line;
+    }
+
+    remove(path);
+    show << exists(path);
+}
