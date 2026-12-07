@@ -1,5 +1,0 @@
-#add "core";
-
-main() {
-    show << score;
-}

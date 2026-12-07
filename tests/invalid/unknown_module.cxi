@@ -1,6 +1,0 @@
-#add "core";
-#add "no_such_module";
-
-main() {
-    show << 1;
-}

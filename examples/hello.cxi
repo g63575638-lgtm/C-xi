@@ -1,9 +1,0 @@
-#add "core";
-
-// Точка входа программы C Xi.
-main() {
-    show << "Hello, C Xi!";
-
-    let name = ask("Your name: ");
-    show << "Welcome, " << name;
-}
