@@ -1,0 +1,17 @@
+// C and C++ libraries: #addc / #addcpp work like #add. C/C++ names stay unchanged.
+#add core;
+#addc <math.h>;          // system C header
+#addc "cnt.h";           // our own C header (cnt.c next to it is compiled automatically)
+#addcpp "geom.hpp";      // our own C++ header (namespaces, std::string, std::vector)
+#link "geom.cpp";        // compile this source too
+
+fn main() {
+    println(sqrt(2.0), pow(2.0, 10.0), floor(3.7));
+    let c = counter_new(10);
+    counter_add(c, 5);
+    println(counter_name(), counter_get(c), CNT_MAX);
+    counter_free(c);
+    println(geom::area_circle(2.0));
+    println(geom::clamp_int(15, 0, 10), geom::fib(20), geom::is_even(4));
+    println(geom::greet("C Xi"));
+}

@@ -1,0 +1,11 @@
+#add core;
+#add array;
+#add vecmath;
+#add stats;
+fn main() {
+    let a = v3(1.0, 2.0, 3.0);
+    let b = v3(4.0, 5.0, 6.0);
+    println(v3_dot(a, b), v3_str(v3_add(a, b)));
+    let xs: list<f64> = [1.0, 2.0, 3.0, 4.0];
+    println(mean_of(xs), median_of(xs), sum_of(xs));
+}

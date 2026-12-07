@@ -1,0 +1,10 @@
+#add core;
+#add term;
+#add time;
+
+fn main() {
+    println("Terminal helpers:");
+    println(banner("C Xi"));
+    rainbow("The terminal library supports colors, boxes and animation.");
+    typewriter("Typing effect...", 20);
+}

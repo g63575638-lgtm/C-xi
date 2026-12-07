@@ -1,0 +1,594 @@
+// Chess against a bot, with animation. Click a piece, then a highlighted square.
+// Rules: all moves, check / checkmate / stalemate, castling, en passant, promotion (always a queen).
+// The bot searches with alpha-beta (4 levels). Written entirely in C Xi.
+#add core;
+#add array;
+#add random;
+#add math;
+#add text;
+#add gui;
+
+// ---- board model ------------------------------------------------------------------------------
+// A position is a list of 70 numbers: 0..63 squares (row 0 = rank 8), then
+// 64: side to move (1 white, -1 black), 65..68: castling rights (wK wQ bK bQ), 69: en passant square or -1.
+// Pieces: 1 pawn, 2 knight, 3 bishop, 4 rook, 5 queen, 6 king; black pieces are negative.
+// A move is: from | to << 6 | flag << 12   (flag 0 normal, 1 double push, 2 en passant, 3 castle short, 4 castle long)
+
+fn new_position() -> list<i64> {
+    let st: list<i64> = [];
+    let back = [4, 2, 3, 5, 6, 3, 2, 4];
+    let i = 0;
+    while (i < 8) { push(st, -back[i]); i = i + 1; }
+    i = 0;
+    while (i < 8) { push(st, -1); i = i + 1; }
+    i = 0;
+    while (i < 32) { push(st, 0); i = i + 1; }
+    i = 0;
+    while (i < 8) { push(st, 1); i = i + 1; }
+    i = 0;
+    while (i < 8) { push(st, back[i]); i = i + 1; }
+    push(st, 1);
+    push(st, 1); push(st, 1); push(st, 1); push(st, 1);
+    push(st, -1);
+    return st;
+}
+
+fn iabs(i64 x) -> i64 { if (x < 0) { return -x; } return x; }
+fn sgn(i64 x) -> i64 { if (x < 0) { return -1; } if (x > 0) { return 1; } return 0; }
+fn row_of(i64 sq) -> i64 { return sq / 8; }
+fn col_of(i64 sq) -> i64 { return sq % 8; }
+fn mv_from(i64 m) -> i64 { return m % 64; }
+fn mv_to(i64 m) -> i64 { return (m / 64) % 64; }
+fn mv_flag(i64 m) -> i64 { return m / 4096; }
+fn mk(i64 from, i64 to, i64 flag) -> i64 { return from + to * 64 + flag * 4096; }
+
+fn on_board(i64 r, i64 c) -> bool { return r >= 0 && r < 8 && c >= 0 && c < 8; }
+
+// Is square `sq` attacked by a piece of side `by`?
+fn attacked(list<i64> st, i64 sq, i64 by) -> bool {
+    let r = row_of(sq);
+    let c = col_of(sq);
+    // pawns
+    let pr = r + by;   // a white pawn (by = 1) attacks upwards, so it stands one row below
+    if (on_board(pr, c - 1) && st[pr * 8 + c - 1] == by) { return true; }
+    if (on_board(pr, c + 1) && st[pr * 8 + c + 1] == by) { return true; }
+    // knights
+    let kd = [-2, -1, -2, 1, -1, -2, -1, 2, 1, -2, 1, 2, 2, -1, 2, 1];
+    let i = 0;
+    while (i < 16) {
+        let nr = r + kd[i];
+        let nc = c + kd[i + 1];
+        if (on_board(nr, nc) && st[nr * 8 + nc] == 2 * by) { return true; }
+        i = i + 2;
+    }
+    // sliders and king
+    let dirs = [-1, -1, -1, 0, -1, 1, 0, -1, 0, 1, 1, -1, 1, 0, 1, 1];
+    i = 0;
+    while (i < 16) {
+        let dr = dirs[i];
+        let dc = dirs[i + 1];
+        let diag = dr != 0 && dc != 0;
+        let nr = r + dr;
+        let nc = c + dc;
+        let steps = 1;
+        while (on_board(nr, nc)) {
+            let p = st[nr * 8 + nc];
+            if (p != 0) {
+                if (sgn(p) == by) {
+                    let t = iabs(p);
+                    if (t == 5) { return true; }
+                    if (diag && t == 3) { return true; }
+                    if (!diag && t == 4) { return true; }
+                    if (t == 6 && steps == 1) { return true; }
+                }
+                stop;
+            }
+            nr = nr + dr;
+            nc = nc + dc;
+            steps = steps + 1;
+        }
+        i = i + 2;
+    }
+    return false;
+}
+
+fn king_square(list<i64> st, i64 side) -> i64 {
+    let i = 0;
+    while (i < 64) { if (st[i] == 6 * side) { return i; } i = i + 1; }
+    return -1;
+}
+
+fn in_check(list<i64> st, i64 side) -> bool {
+    let k = king_square(st, side);
+    if (k < 0) { return false; }
+    return attacked(st, k, -side);
+}
+
+// All moves that obey the piece movement rules (the king may still be left in check).
+fn pseudo_moves(list<i64> st, i64 side) -> list<i64> {
+    let out: list<i64> = [];
+    let sq = 0;
+    while (sq < 64) {
+        let p = st[sq];
+        if (p != 0 && sgn(p) == side) {
+            let t = iabs(p);
+            let r = row_of(sq);
+            let c = col_of(sq);
+            if (t == 1) {
+                let nr = r - side;
+                if (on_board(nr, c) && st[nr * 8 + c] == 0) {
+                    push(out, mk(sq, nr * 8 + c, 0));
+                    let start = 6;
+                    if (side == -1) { start = 1; }
+                    if (r == start && st[(nr - side) * 8 + c] == 0) { push(out, mk(sq, (nr - side) * 8 + c, 1)); }
+                }
+                let dc = -1;
+                while (dc <= 1) {
+                    if (on_board(nr, c + dc)) {
+                        let to = nr * 8 + c + dc;
+                        if (st[to] != 0 && sgn(st[to]) == -side) { push(out, mk(sq, to, 0)); }
+                        else if (to == st[69] && st[to] == 0) { push(out, mk(sq, to, 2)); }
+                    }
+                    dc = dc + 2;
+                }
+            } else if (t == 2) {
+                let kd = [-2, -1, -2, 1, -1, -2, -1, 2, 1, -2, 1, 2, 2, -1, 2, 1];
+                let i = 0;
+                while (i < 16) {
+                    let nr = r + kd[i];
+                    let nc = c + kd[i + 1];
+                    if (on_board(nr, nc) && sgn(st[nr * 8 + nc]) != side) { push(out, mk(sq, nr * 8 + nc, 0)); }
+                    i = i + 2;
+                }
+            } else {
+                let dirs = [-1, -1, -1, 0, -1, 1, 0, -1, 0, 1, 1, -1, 1, 0, 1, 1];
+                let i = 0;
+                while (i < 16) {
+                    let dr = dirs[i];
+                    let dc = dirs[i + 1];
+                    let diag = dr != 0 && dc != 0;
+                    let ok = true;
+                    if (t == 3 && !diag) { ok = false; }
+                    if (t == 4 && diag) { ok = false; }
+                    if (ok) {
+                        let nr = r + dr;
+                        let nc = c + dc;
+                        while (on_board(nr, nc)) {
+                            let q = st[nr * 8 + nc];
+                            if (q == 0) { push(out, mk(sq, nr * 8 + nc, 0)); }
+                            else {
+                                if (sgn(q) != side) { push(out, mk(sq, nr * 8 + nc, 0)); }
+                                stop;
+                            }
+                            if (t == 6) { stop; }
+                            nr = nr + dr;
+                            nc = nc + dc;
+                        }
+                    }
+                    i = i + 2;
+                }
+                if (t == 6) {   // castling
+                    let home = 60;
+                    let rk = 65;
+                    if (side == -1) { home = 4; rk = 67; }
+                    if (sq == home && !attacked(st, home, -side)) {
+                        if (st[rk] == 1 && st[home + 1] == 0 && st[home + 2] == 0 && st[home + 3] == 4 * side
+                            && !attacked(st, home + 1, -side) && !attacked(st, home + 2, -side)) { push(out, mk(sq, home + 2, 3)); }
+                        if (st[rk + 1] == 1 && st[home - 1] == 0 && st[home - 2] == 0 && st[home - 3] == 0 && st[home - 4] == 4 * side
+                            && !attacked(st, home - 1, -side) && !attacked(st, home - 2, -side)) { push(out, mk(sq, home - 2, 4)); }
+                    }
+                }
+            }
+        }
+        sq = sq + 1;
+    }
+    return out;
+}
+
+// Plays a move on a copy of the position.
+fn apply_move(list<i64> st, i64 m) -> list<i64> {
+    let n = copy(st);
+    let from = mv_from(m);
+    let to = mv_to(m);
+    let flag = mv_flag(m);
+    let p = n[from];
+    let side = sgn(p);
+    n[from] = 0;
+    n[69] = -1;
+    if (flag == 2) { n[to + 8 * side] = 0; }          // en passant: the pawn behind the target square
+    if (flag == 1) { n[69] = (from + to) / 2; }
+    if (flag == 3) { n[to + 1] = 0; n[to - 1] = 4 * side; }
+    if (flag == 4) { n[to - 2] = 0; n[to + 1] = 4 * side; }
+    n[to] = p;
+    if (iabs(p) == 1 && (row_of(to) == 0 || row_of(to) == 7)) { n[to] = 5 * side; }   // promotion
+    // castling rights
+    if (iabs(p) == 6) { if (side == 1) { n[65] = 0; n[66] = 0; } else { n[67] = 0; n[68] = 0; } }
+    if (from == 63 || to == 63) { n[65] = 0; }
+    if (from == 56 || to == 56) { n[66] = 0; }
+    if (from == 7 || to == 7) { n[67] = 0; }
+    if (from == 0 || to == 0) { n[68] = 0; }
+    n[64] = -side;
+    return n;
+}
+
+fn legal_moves(list<i64> st) -> list<i64> {
+    let side = st[64];
+    let all = pseudo_moves(st, side);
+    let out: list<i64> = [];
+    each (m in all) {
+        let n = apply_move(st, m);
+        if (!in_check(n, side)) { push(out, m); }
+    }
+    return out;
+}
+
+// ---- bot ----------------------------------------------------------------------------------------
+
+fn piece_value(i64 t) -> i64 {
+    if (t == 1) { return 100; }
+    if (t == 2) { return 320; }
+    if (t == 3) { return 330; }
+    if (t == 4) { return 500; }
+    if (t == 5) { return 900; }
+    return 0;
+}
+
+// Static evaluation from the point of view of the side to move.
+fn evaluate(list<i64> st) -> i64 {
+    let score = 0;
+    let sq = 0;
+    while (sq < 64) {
+        let p = st[sq];
+        if (p != 0) {
+            let t = iabs(p);
+            let s = sgn(p);
+            let r = row_of(sq);
+            let c = col_of(sq);
+            let v = piece_value(t);
+            let cd = iabs(2 * c - 7) + iabs(2 * r - 7);   // distance from the centre: 2 (centre) .. 14 (corner)
+            if (t == 2 || t == 3) { v = v + (14 - cd) * 3; }
+            if (t == 5) { v = v + (14 - cd); }
+            if (t == 1) {
+                let adv = r;
+                if (s == 1) { adv = 7 - r; }
+                v = v + adv * 6;
+                if (c == 3 || c == 4) { v = v + adv * 4; }
+            }
+            if (t == 6) {
+                let back = r == 7;
+                if (s == -1) { back = r == 0; }
+                if (back) { v = v + 15; }
+            }
+            score = score + s * v;
+        }
+        sq = sq + 1;
+    }
+    return score * st[64];
+}
+
+fn order_score(list<i64> st, i64 m) -> i64 {
+    let victim = iabs(st[mv_to(m)]);
+    let mover = iabs(st[mv_from(m)]);
+    if (victim > 0) { return 10 * piece_value(victim) - piece_value(mover) + 1000; }
+    if (mover == 1 && (row_of(mv_to(m)) == 0 || row_of(mv_to(m)) == 7)) { return 900; }
+    return 0;
+}
+
+fn sorted_moves(list<i64> st) -> list<i64> {
+    let ms = legal_moves(st);
+    let n = length(ms);
+    let scores: list<i64> = [];
+    each (m in ms) { push(scores, order_score(st, m)); }
+    // insertion sort by score, descending
+    let i = 1;
+    while (i < n) {
+        let m = ms[i];
+        let s = scores[i];
+        let j = i - 1;
+        while (j >= 0 && scores[j] < s) {
+            ms[j + 1] = ms[j];
+            scores[j + 1] = scores[j];
+            j = j - 1;
+        }
+        ms[j + 1] = m;
+        scores[j + 1] = s;
+        i = i + 1;
+    }
+    return ms;
+}
+
+fn search(list<i64> st, i64 depth, i64 alpha, i64 beta, i64 ply) -> i64 {
+    if (depth == 0) { return evaluate(st); }
+    let ms = sorted_moves(st);
+    if (length(ms) == 0) {
+        if (in_check(st, st[64])) { return -100000 + ply; }
+        return 0;
+    }
+    let best = -1000000;
+    each (m in ms) {
+        let score = -search(apply_move(st, m), depth - 1, -beta, -alpha, ply + 1);
+        if (score > best) { best = score; }
+        if (best > alpha) { alpha = best; }
+        if (alpha >= beta) { stop; }
+    }
+    return best;
+}
+
+fn best_move(list<i64> st, i64 depth, i64 noise) -> i64 {
+    let ms = sorted_moves(st);
+    let best = -1;
+    let best_score = -1000000;
+    each (m in ms) {
+        let score = -search(apply_move(st, m), depth - 1, -1000000, 1000000, 1);
+        if (noise > 0) { score = score + random(0, noise); }
+        if (score > best_score) { best_score = score; best = m; }
+    }
+    return best;
+}
+
+// ---- game state --------------------------------------------------------------------------------
+
+const BOARD_X = 20;
+const BOARD_Y = 20;
+const CELL = 64;
+
+let pos: list<i64> = new_position();
+let history: list<list<i64>> = [];
+let selected = -1;
+let targets: list<i64> = [];
+let last_from = -1;
+let last_to = -1;
+let game_over = false;
+let thinking = false;
+let human = 1;
+
+// animation of the move that is being played
+let anim_active = false;
+let anim_move = 0;
+let anim_piece = 0;
+let anim_t = 0.0;
+let anim_time = 0.28;
+
+let canvas_id = 0;
+let status_id = 0;
+let level_id = 0;
+let undo_id = 0;
+
+fn glyph(i64 t) -> str {
+    if (t == 1) { return "♟"; }
+    if (t == 2) { return "♞"; }
+    if (t == 3) { return "♝"; }
+    if (t == 4) { return "♜"; }
+    if (t == 5) { return "♛"; }
+    return "♚";
+}
+
+fn sq_x(i64 sq) -> f64 { return BOARD_X + col_of(sq) * CELL; }
+fn sq_y(i64 sq) -> f64 { return BOARD_Y + row_of(sq) * CELL; }
+
+fn draw_piece(i64 p, f64 x, f64 y) {
+    let t = iabs(p);
+    let cx = x + CELL / 2;
+    let cy = y + CELL / 2 + 3;
+    canvas_font(46.0, "DejaVu Sans", false);
+    // soft shadow
+    fill_color(rgba(0, 0, 0, 60));
+    draw_text_centered(glyph(t), cx + 2, cy + 3);
+    if (p > 0) {
+        fill_color(0x1B1B1B);   // outline of the white pieces
+        draw_text_centered(glyph(t), cx - 1, cy);
+        draw_text_centered(glyph(t), cx + 1, cy);
+        draw_text_centered(glyph(t), cx, cy - 1);
+        draw_text_centered(glyph(t), cx, cy + 1);
+        fill_color(0xFFFBF0);
+    } else {
+        fill_color(0xFFFFFF);
+        draw_text_centered(glyph(t), cx - 1, cy - 1);
+        fill_color(0x202020);
+    }
+    draw_text_centered(glyph(t), cx, cy);
+}
+
+fn ease(f64 t) -> f64 { return t * t * (3.0 - 2.0 * t); }
+
+fn draw_board(i64 id) {
+    canvas_use(canvas_id);
+    clear_canvas(0x262421);
+    // frame
+    fill_color(0x5B3A21);
+    fill_round_rect(BOARD_X - 10, BOARD_Y - 10, CELL * 8 + 20, CELL * 8 + 20, 8.0);
+    let sq = 0;
+    let check_sq = -1;
+    if (in_check(pos, pos[64])) { check_sq = king_square(pos, pos[64]); }
+    while (sq < 64) {
+        let light = (row_of(sq) + col_of(sq)) % 2 == 0;
+        if (light) { fill_color(0xF0D9B5); } else { fill_color(0xB58863); }
+        fill_rect(sq_x(sq), sq_y(sq), CELL, CELL);
+        if (sq == last_from || sq == last_to) { fill_color(rgba(255, 220, 60, 90)); fill_rect(sq_x(sq), sq_y(sq), CELL, CELL); }
+        if (sq == selected) { fill_color(rgba(60, 200, 90, 120)); fill_rect(sq_x(sq), sq_y(sq), CELL, CELL); }
+        if (sq == check_sq) { radial_gradient(sq_x(sq) + CELL / 2, sq_y(sq) + CELL / 2, CELL * 0.6, rgba(255, 40, 40, 200), rgba(255, 40, 40, 0)); }
+        sq = sq + 1;
+    }
+    // coordinates
+    canvas_font(11.0, "DejaVu Sans", true);
+    let i = 0;
+    while (i < 8) {
+        fill_color(0xD9C9A8);
+        draw_text_centered(substr("abcdefgh", i, 1), BOARD_X + i * CELL + CELL / 2, BOARD_Y + CELL * 8 + 5);
+        draw_text_centered(str(8 - i), BOARD_X - 5, BOARD_Y + i * CELL + CELL / 2);
+        i = i + 1;
+    }
+    // pieces (the moving one is drawn on top, at its animated position)
+    sq = 0;
+    while (sq < 64) {
+        let p = pos[sq];
+        let hide = anim_active && (sq == mv_from(anim_move) || sq == mv_to(anim_move));
+        if (p != 0 && !hide) { draw_piece(p, sq_x(sq), sq_y(sq)); }
+        sq = sq + 1;
+    }
+    if (anim_active) {
+        let k = ease(anim_t);
+        let a = mv_from(anim_move);
+        let b = mv_to(anim_move);
+        let cap = pos[b];
+        if (cap != 0) { draw_piece(cap, sq_x(b), sq_y(b)); }   // the captured piece stays until the landing
+        let x = sq_x(a) + (sq_x(b) - sq_x(a)) * k;
+        let y = sq_y(a) + (sq_y(b) - sq_y(a)) * k - sin(k * 3.14159) * 14.0;   // a small hop
+        draw_piece(anim_piece, x, y);
+    }
+    // legal move hints
+    each (t in targets) {
+        let cx = sq_x(t) + CELL / 2;
+        let cy = sq_y(t) + CELL / 2;
+        if (pos[t] != 0) { stroke_color(rgba(40, 40, 40, 150)); line_width(5.0); circle(cx, cy, CELL / 2 - 4); }
+        else { fill_color(rgba(40, 40, 40, 90)); fill_circle(cx, cy, 9.0); }
+    }
+}
+
+fn describe() -> str {
+    if (game_over) {
+        if (in_check(pos, pos[64])) {
+            if (pos[64] == human) { return "Checkmate. The bot wins."; }
+            return "Checkmate! You win!";
+        }
+        return "Stalemate: a draw.";
+    }
+    if (thinking) { return "The bot is thinking…"; }
+    if (in_check(pos, pos[64])) {
+        if (pos[64] == human) { return "Check! Your move."; }
+        return "Check!";
+    }
+    if (pos[64] == human) { return "Your move (white)."; }
+    return "Bot's move…";
+}
+
+fn refresh_status() {
+    set_text(status_id, describe());
+    set_enabled(undo_id, length(history) >= 2 && !anim_active && !thinking);
+}
+
+fn finish_if_over() {
+    if (length(legal_moves(pos)) == 0) { game_over = true; }
+}
+
+fn bot_move() {
+    if (game_over || pos[64] == human) { return; }
+    let level = get_selected(level_id) + 1;      // 1..4
+    let depth = level;
+    let noise = 0;
+    if (level == 1) { noise = 60; }
+    let m = best_move(pos, depth, noise);
+    thinking = false;
+    if (m >= 0) { start_move(m); }
+    refresh_status();
+}
+
+fn schedule_bot() {
+    if (!game_over && pos[64] != human) {
+        thinking = true;
+        refresh_status();
+        after(120, bot_move);
+    }
+}
+
+fn start_move(i64 m) {
+    anim_move = m;
+    anim_piece = pos[mv_from(m)];
+    anim_t = 0.0;
+    anim_active = true;
+    selected = -1;
+    targets = [];
+    refresh_status();
+}
+
+fn land() {
+    push(history, copy(pos));
+    last_from = mv_from(anim_move);
+    last_to = mv_to(anim_move);
+    pos = apply_move(pos, anim_move);
+    anim_active = false;
+    finish_if_over();
+    refresh_status();
+    schedule_bot();
+}
+
+fn on_frame_tick(f64 dt) {
+    if (anim_active) {
+        anim_t = anim_t + dt / anim_time;
+        if (anim_t >= 1.0) { land(); }
+    }
+}
+
+fn on_board_click(i64 id) {
+    if (game_over || anim_active || thinking || pos[64] != human) { return; }
+    let mx = local_mouse_x(canvas_id) - BOARD_X;
+    let my = local_mouse_y(canvas_id) - BOARD_Y;
+    if (mx < 0.0 || my < 0.0 || mx >= CELL * 8 || my >= CELL * 8) { return; }
+    let sq = (my / CELL) as i64 * 8 + (mx / CELL) as i64;
+    // clicking a highlighted square plays the move
+    let legal = legal_moves(pos);
+    if (selected >= 0) {
+        each (m in legal) {
+            if (mv_from(m) == selected && mv_to(m) == sq) { start_move(m); return; }
+        }
+    }
+    if (pos[sq] != 0 && sgn(pos[sq]) == human) {
+        selected = sq;
+        targets = [];
+        each (m in legal) { if (mv_from(m) == sq) { push(targets, mv_to(m)); } }
+    } else {
+        selected = -1;
+        targets = [];
+    }
+}
+
+fn new_game(i64 id) {
+    pos = new_position();
+    history = [];
+    selected = -1;
+    targets = [];
+    last_from = -1;
+    last_to = -1;
+    game_over = false;
+    thinking = false;
+    anim_active = false;
+    refresh_status();
+}
+
+fn undo(i64 id) {
+    if (anim_active || thinking || length(history) < 2) { return; }
+    pos = pop(history);       // the position before the bot's move
+    pos = pop(history);       // and before the player's move
+    selected = -1;
+    targets = [];
+    last_from = -1;
+    last_to = -1;
+    game_over = false;
+    refresh_status();
+}
+
+fn main() {
+    window("C Xi Chess", 760, 580);
+    theme("dark");
+    window_resizable(false);
+    canvas_id = canvas(0, 0, 560, 560);
+    on_draw(canvas_id, draw_board);
+    on_press(canvas_id, on_board_click);
+
+    heading("Chess", 590, 24);
+    status_id = label("Your move (white).", 590, 80);
+    set_wrap(status_id, true);
+    set_size(status_id, 150, 60);
+    label("Bot level", 590, 160);
+    level_id = dropdown(590, 186, 150, 34, ["Easy", "Medium", "Hard", "Expert"]);
+    set_selected(level_id, 1);
+    let b1 = button("New game", 590, 250, 150, 40);
+    on_click(b1, new_game);
+    undo_id = button("Undo move", 590, 300, 150, 40);
+    on_click(undo_id, undo);
+    let b3 = button("Quit", 590, 510, 150, 36);
+    button_quit(b3);
+    on_frame(on_frame_tick);
+    refresh_status();
+    gui_run();
+}

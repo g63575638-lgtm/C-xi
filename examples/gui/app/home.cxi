@@ -1,0 +1,18 @@
+#add gui;
+
+fn build_home() {
+    screen("home");
+    use_screen("home");
+    let t = heading("Welcome!", 40, 30);
+    fade_in(t, 800);
+    label("This window is built from four .cxi files joined with #connect.", 40, 80);
+    let b1 = button("Animation gallery", 40, 140, 220, 46);
+    button_goto(b1, "gallery");
+    let b2 = button("Settings", 40, 200, 220, 46);
+    button_goto(b2, "settings");
+    let b3 = button("Open website", 40, 260, 220, 46);
+    button_url(b3, "https://example.com");
+    let b4 = button("Quit", 40, 340, 220, 40);
+    button_quit(b4);
+    link("A link widget", "https://example.com", 300, 150);
+}

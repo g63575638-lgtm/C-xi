@@ -1,0 +1,51 @@
+// vecmath — 2D / 3D vectors and small helpers for games and graphics.
+//
+//   #add vecmath;
+//   let a = v3(1.0, 2.0, 3.0);
+//   let b = v3_scale(a, 2.0);
+//   println(v3_len(b));
+#add math;
+
+record Vec2 { f64 x; f64 y; }
+record Vec3 { f64 x; f64 y; f64 z; }
+
+fn v2(f64 x, f64 y) -> Vec2 { return Vec2 { x: x, y: y }; }
+fn v2_add(Vec2 a, Vec2 b) -> Vec2 { return Vec2 { x: a.x + b.x, y: a.y + b.y }; }
+fn v2_sub(Vec2 a, Vec2 b) -> Vec2 { return Vec2 { x: a.x - b.x, y: a.y - b.y }; }
+fn v2_scale(Vec2 a, f64 k) -> Vec2 { return Vec2 { x: a.x * k, y: a.y * k }; }
+fn v2_dot(Vec2 a, Vec2 b) -> f64 { return a.x * b.x + a.y * b.y; }
+fn v2_len(Vec2 a) -> f64 { return sqrt(a.x * a.x + a.y * a.y); }
+fn v2_dist(Vec2 a, Vec2 b) -> f64 { return v2_len(v2_sub(a, b)); }
+fn v2_norm(Vec2 a) -> Vec2 {
+    let l = v2_len(a);
+    if (l < 0.000000001) { return Vec2 { x: 0.0, y: 0.0 }; }
+    return Vec2 { x: a.x / l, y: a.y / l };
+}
+fn v2_rotate(Vec2 a, f64 deg) -> Vec2 {
+    let r = deg * 3.14159265358979 / 180.0;
+    let c = cos(r);
+    let s = sin(r);
+    return Vec2 { x: a.x * c - a.y * s, y: a.x * s + a.y * c };
+}
+fn v2_lerp(Vec2 a, Vec2 b, f64 t) -> Vec2 { return Vec2 { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }; }
+
+fn v3(f64 x, f64 y, f64 z) -> Vec3 { return Vec3 { x: x, y: y, z: z }; }
+fn v3_add(Vec3 a, Vec3 b) -> Vec3 { return Vec3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }; }
+fn v3_sub(Vec3 a, Vec3 b) -> Vec3 { return Vec3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }; }
+fn v3_scale(Vec3 a, f64 k) -> Vec3 { return Vec3 { x: a.x * k, y: a.y * k, z: a.z * k }; }
+fn v3_dot(Vec3 a, Vec3 b) -> f64 { return a.x * b.x + a.y * b.y + a.z * b.z; }
+fn v3_cross(Vec3 a, Vec3 b) -> Vec3 {
+    return Vec3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x };
+}
+fn v3_len(Vec3 a) -> f64 { return sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
+fn v3_dist(Vec3 a, Vec3 b) -> f64 { return v3_len(v3_sub(a, b)); }
+fn v3_norm(Vec3 a) -> Vec3 {
+    let l = v3_len(a);
+    if (l < 0.000000001) { return Vec3 { x: 0.0, y: 0.0, z: 0.0 }; }
+    return Vec3 { x: a.x / l, y: a.y / l, z: a.z / l };
+}
+fn v3_lerp(Vec3 a, Vec3 b, f64 t) -> Vec3 {
+    return Vec3 { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
+}
+fn v3_str(Vec3 a) -> str { return "(" + str(a.x) + ", " + str(a.y) + ", " + str(a.z) + ")"; }
+fn v2_str(Vec2 a) -> str { return "(" + str(a.x) + ", " + str(a.y) + ")"; }

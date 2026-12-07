@@ -1,0 +1,26 @@
+#add gui;
+
+let ball = 0;
+
+fn bounce_back() { animate(ball, "x", 40.0, 900, "elastic"); }
+fn go_right(i64 b) { animate_then(ball, "x", 480.0, 900, "bounce", bounce_back); }
+fn pulse(i64 b) { animate(ball, "w", 120.0, 300, "back"); animate(ball, "h", 120.0, 300, "back"); }
+fn shrink(i64 b) { animate(ball, "w", 60.0, 300, "ease_out"); animate(ball, "h", 60.0, 300, "ease_out"); }
+
+fn build_gallery() {
+    screen("gallery");
+    use_screen("gallery");
+    heading("Animations", 40, 20);
+    ball = panel(40, 150, 60, 60);
+    set_radius(ball, 30.0);
+    set_bg(ball, 0xFF7A59);
+    set_draggable(ball, true, true);            // you can also drag it
+    let a = button("Run (bounce / elastic)", 40, 260, 220, 40);
+    on_click(a, go_right);
+    let b = button("Grow", 280, 260, 100, 40);
+    on_click(b, pulse);
+    let c = button("Shrink", 390, 260, 100, 40);
+    on_click(c, shrink);
+    let back = button("← Back", 40, 360, 120, 40);
+    button_back(back);
+}

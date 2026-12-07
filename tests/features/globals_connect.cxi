@@ -1,0 +1,9 @@
+#add core;
+#connect (lib/helper.cxi);
+let counter = 0;
+fn main() {
+    bump();
+    bump();
+    counter = counter + 10;
+    println(counter, twice(21));
+}

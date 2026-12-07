@@ -1,0 +1,35 @@
+// The keyboards library: read keys in the background. Works in a terminal, a window, or globally.
+// Here: a little "@" you move around with WASD / arrows in the terminal. Q quits, Space makes a jump.
+#add core;
+#add keyboards;
+#add time;
+#add term;
+#add text;
+#add math;
+
+let x = 20;
+let y = 6;
+
+fn jump() { y = y - 2; }
+
+fn main() {
+    key_on(KEY_SPACE, jump);               // runs by itself when Space is pressed
+    keys_mode("terminal");
+    let alive = true;
+    while (alive) {
+        x = x + axis_x();                  // -1 / 0 / +1 from A,D and the arrows
+        y = y + axis_y();
+        if (y < 6) { y = y + 1; }          // gravity back to the ground
+        x = max(1, min(60, x));
+        y = max(1, min(12, y));
+        clear();
+        println("WASD / arrows move, Space jumps, Q quits");
+        let row = 0;
+        while (row < 14) {
+            if (row == y) { println(str_repeat(" ", x) + "@"); } else { println(""); }
+            row = row + 1;
+        }
+        if (key_down(KEY_Q)) { alive = false; }
+        sleep(60);
+    }
+}

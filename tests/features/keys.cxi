@@ -1,0 +1,6 @@
+#add core;
+#add keyboards;
+fn main() {
+    keys_mode("window");
+    println(key_down(KEY_A), any_key_down(), axis_x(), key("w") == KEY_W, key_name(KEY_SPACE));
+}

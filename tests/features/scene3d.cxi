@@ -1,0 +1,11 @@
+#add core;
+#add 3d;
+fn main() {
+    let s = scene(200, 150);
+    scene_background(s, 0x000000);
+    camera_orbit(s, 20.0, 20.0, 6.0, 0.0, 0.0, 0.0);
+    let c = cube(s, 2.0);
+    object_color(c, 0xFF0000);
+    render(s);
+    println(pixel(s, 100, 75) != pixel(s, 2, 2), pick(s, 100, 75) == c, pick(s, 1, 1));
+}

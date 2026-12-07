@@ -1,0 +1,19 @@
+#add "core";
+#add "math";
+
+main() {
+    show << abs(-42);
+    show << sqrt(144.0);
+    show << pow(2.0, 16.0);
+    show << floor(3.99) << " " << ceil(3.01) << " " << round(3.5);
+    show << min(3, 7) << " " << max(3, 7);
+    show << clamp(42, 0, 10);
+    show << hypot(3.0, 4.0);
+    show << log10(1000.0) << " " << log2(8.0) << " " << exp(0.0);
+    show << mod(17, 5);
+    show << sign(-9) << " " << sign(0) << " " << sign(9);
+    show << lerp(0.0, 100.0, 0.25);
+    show << pi;
+    show << euler;
+    show << is_nan(0.0 / 0.0);
+}
