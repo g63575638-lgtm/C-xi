@@ -1,0 +1,5 @@
+# test project
+name = project_app
+main = src/main.cxi
+connect = src/lib/*.cxi
+assets = assets/

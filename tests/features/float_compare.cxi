@@ -1,0 +1,9 @@
+#add core;
+// regression: float comparisons used to always be true
+fn main() {
+    let a = 1.5;
+    let b = 2.5;
+    println(a < b, a > b, a <= b, a >= b, a == b, a != b);
+    println(b < a, b > a, a < 1.5, a <= 1.5);
+    println(a < b && b > a, a > b || b < a);
+}

@@ -1,0 +1,44 @@
+#add core;
+#add 3d;
+
+fn stripes(f64 u, f64 v, f64 x, f64 y, f64 z) -> i64 {
+    if (u < 0.5) { return 0xFF0000; }
+    return 0x0000FF;
+}
+fn warm(i64 c, f64 u, f64 v, f64 d) -> i64 { return c | 0x101010; }
+fn gradient(f64 u, f64 v) -> i64 { return 0x112233; }
+
+// Terrain, sky, particles, shaders and post effects, rendered without a window.
+fn main() {
+    let sc = scene(96, 64);
+    scene_sun(sc, 200.0, 30.0, 0xFFF1C8, 1.1);
+    skybox_procedural(sc, 0x2A66C8, 0xBDDCF5, 0x6A6F77);
+    skybox_clouds(sc, 0.5, 0.0);
+    let t = terrain(sc, 60.0, 60.0, 40, 12.0, 3.0, 4, 5);
+    println("terrain", terrain_cols(t), terrain_rows(t), to_fixed(terrain_height(t, 0.0, 0.0), 3), mesh_vertex_count(t));
+    let c = cube(sc, 2.0);
+    object_position(c, 0.0, terrain_height(t, 0.0, 0.0) + 1.0, 0.0);
+    object_shader(c, stripes);
+    object_emissive(c, 0xFF8800, 1.0);
+    let e = emitter(sc, 0.0, 5.0, 0.0, 100.0, 0xFFCC33, 2.0, 1.0, 0.2);
+    emitter_colors(e, 0xFFDD66, 0xAA1100);
+    scene_step(sc, 0.1);
+    scene_step(sc, 0.1);
+    println("particles", particles_count(sc) > 0);
+    particles_burst(sc, 0.0, 6.0, 0.0, 25, 0xFFFFFF, 3.0, 1.0, 0.1);
+    camera(sc, -8.0, terrain_height(t, -8.0, 12.0) + 4.0, 12.0, 0.0, 4.0, 0.0);
+    post_bloom(sc, 0.7, 0.5);
+    post_godrays(sc, 0.6, 0.95);
+    post_vignette(sc, 0.3);
+    post_grade(sc, 1.1, 1.1, 0.0);
+    post_outline(sc, 0x000000, 0.8, 1);
+    scene_post_shader(sc, warm);
+    render(sc);
+    println("pixel", pixel(sc, 48, 5) != pixel(sc, 48, 60), save_image(sc, "/tmp/cxi_test_fx.png"));
+    scene_screen_shader(sc, gradient);
+    shader_scale(sc, 4);
+    render(sc);
+    println("screen shader", to_hex(pixel(sc, 10, 10)));
+    let h = texture_noise(32, 32, 4.0, 3, 1, 0x000000, 0xFFFFFF);
+    println("noise texture", texture_width(h), texture_height(h));
+}

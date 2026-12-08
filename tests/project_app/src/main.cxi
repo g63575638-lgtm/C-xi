@@ -1,0 +1,7 @@
+#add core;
+fn main() {
+    println(greet("world"), twice(21));
+    println(asset_text("data/page.html"));
+    println(asset_list());
+    println(asset_embedded("app.js"), asset_size("app.js"), asset_exists("assets/data/page.html"));
+}

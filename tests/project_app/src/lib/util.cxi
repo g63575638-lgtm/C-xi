@@ -1,0 +1,3 @@
+#add core;
+fn greet(str who) -> str { return "hello, " + who; }
+fn main() { println("util main runs only when util.cxi is run alone"); }

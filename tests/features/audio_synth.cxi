@@ -1,0 +1,13 @@
+#add core;
+#add audio;
+#add file;
+
+// Generated sounds: no files and no speakers needed for this test.
+fn main() {
+    let s = sound_tone(440.0, 250.0, 0.4);
+    println(to_fixed(sound_length(s), 2), note_freq(69), to_fixed(note_freq(60), 2));
+    let m = sound_melody([note_freq(60), note_freq(64), note_freq(67), 0.0], 100.0, 3, 0.3);
+    println(to_fixed(sound_length(m), 2), sound_playing(m));
+    sound_save(s, "/tmp/cxi_test_tone.wav");
+    println(size("/tmp/cxi_test_tone.wav"));
+}

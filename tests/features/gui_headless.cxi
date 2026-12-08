@@ -1,0 +1,14 @@
+#add core;
+#add gui;
+let clicks = 0;
+fn hit(i64 b) { clicks = clicks + 1; }
+fn main() {
+    window("t", 300, 200);
+    let b = button("ok", 10, 10, 100, 40);
+    on_click(b, hit);
+    inject_click(50, 30);
+    inject_click(50, 30);
+    inject_click(250, 150);
+    println("clicks", clicks);
+    gui_quit();
+}

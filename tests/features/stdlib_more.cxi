@@ -1,0 +1,22 @@
+#add core;
+#add math;
+#add text;
+#add file;
+#add time;
+#add system;
+#add array;
+#add color;
+fn main() {
+    println(to_int(3.9), to_float(7), to_bool(0), to_char(65), to_str(12), to_str(3.5));
+    println(ease_out_bounce(0.5), noise2(1.3, 2.7), fbm2(0.5, 0.5, 4, 2.0, 0.5), simplex(0.3, 0.9), cellular(2.2, 3.1));
+    println(ilog2(1024), is_pow2(64), next_pow2(100), prime_factors(360), divisors(28), catalan(10));
+    println(camel_case("hello big world"), snake_case("HelloBigWorld"), ordinal(22), plural(3, "city"), human_size(123456789));
+    println(zfill("42", 6), between("a[bc]d", "[", "]"), similarity("kitten", "sitting"), sparkline([1.0, 3.0, 2.0, 8.0, 5.0]));
+    println(integrate(sin, 0.0, 3.14159265, 100));
+    println(color_to_hex(hsv(200.0, 0.6, 0.9)), color_hex("#ff8800"), rainbow(2, 6), text_color_for(0xFFFFFF));
+    println(iso8601(parse_date("2024-02-29 12:00:00")), week_of_year(2024, 12, 30), weekday_of(2024, 2, 29), human_duration(93784000));
+    println(linspace(0.0, 1.0, 5), cumsum([1.0, 2.0, 3.0]), correlation([1.0, 2.0, 3.0], [2.0, 4.0, 6.5]));
+    assert_eq(1 + 1, 2);
+    println(joined_check());
+}
+fn joined_check() -> str { return join_ints([1, 2, 3], "-") + " " + str(binary_search_ints([1, 3, 5, 7], 5)); }

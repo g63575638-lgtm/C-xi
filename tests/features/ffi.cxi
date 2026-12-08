@@ -1,0 +1,13 @@
+#add core;
+#addc <math.h>;
+#addc "lib/cnt.h";
+#addcpp "lib/geom.hpp";
+#link "lib/geom.cpp";
+fn main() {
+    println(sqrt(16.0), pow(2.0, 8.0));
+    let c = counter_new(1);
+    counter_add(c, 41);
+    println(counter_get(c));
+    counter_free(c);
+    println(geom::clamp_int(99, 0, 10), geom::fib(15), geom::greet("x"));
+}

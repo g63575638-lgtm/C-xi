@@ -1,0 +1,340 @@
+// Chess against a bot, with animation. Click a piece, then a highlighted square.
+// Rules: all moves, check / checkmate / stalemate, castling, en passant, promotion (always a queen).
+// The bot searches with alpha-beta (4 levels). Written entirely in C Xi.
+#add core;
+#add array;
+#add random;
+#add math;
+#add text;
+
+// ---- board model ------------------------------------------------------------------------------
+// A position is a list of 70 numbers: 0..63 squares (row 0 = rank 8), then
+// 64: side to move (1 white, -1 black), 65..68: castling rights (wK wQ bK bQ), 69: en passant square or -1.
+// Pieces: 1 pawn, 2 knight, 3 bishop, 4 rook, 5 queen, 6 king; black pieces are negative.
+// A move is: from | to << 6 | flag << 12   (flag 0 normal, 1 double push, 2 en passant, 3 castle short, 4 castle long)
+
+fn new_position() -> list<i64> {
+    let st: list<i64> = [];
+    let back = [4, 2, 3, 5, 6, 3, 2, 4];
+    let i = 0;
+    while (i < 8) { push(st, -back[i]); i = i + 1; }
+    i = 0;
+    while (i < 8) { push(st, -1); i = i + 1; }
+    i = 0;
+    while (i < 32) { push(st, 0); i = i + 1; }
+    i = 0;
+    while (i < 8) { push(st, 1); i = i + 1; }
+    i = 0;
+    while (i < 8) { push(st, back[i]); i = i + 1; }
+    push(st, 1);
+    push(st, 1); push(st, 1); push(st, 1); push(st, 1);
+    push(st, -1);
+    return st;
+}
+
+fn iabs(i64 x) -> i64 { if (x < 0) { return -x; } return x; }
+fn sgn(i64 x) -> i64 { if (x < 0) { return -1; } if (x > 0) { return 1; } return 0; }
+fn row_of(i64 sq) -> i64 { return sq / 8; }
+fn col_of(i64 sq) -> i64 { return sq % 8; }
+fn mv_from(i64 m) -> i64 { return m % 64; }
+fn mv_to(i64 m) -> i64 { return (m / 64) % 64; }
+fn mv_flag(i64 m) -> i64 { return m / 4096; }
+fn mk(i64 from, i64 to, i64 flag) -> i64 { return from + to * 64 + flag * 4096; }
+
+fn on_board(i64 r, i64 c) -> bool { return r >= 0 && r < 8 && c >= 0 && c < 8; }
+
+// Is square `sq` attacked by a piece of side `by`?
+fn attacked(list<i64> st, i64 sq, i64 by) -> bool {
+    let r = row_of(sq);
+    let c = col_of(sq);
+    // pawns
+    let pr = r + by;   // a white pawn (by = 1) attacks upwards, so it stands one row below
+    if (on_board(pr, c - 1) && st[pr * 8 + c - 1] == by) { return true; }
+    if (on_board(pr, c + 1) && st[pr * 8 + c + 1] == by) { return true; }
+    // knights
+    let kd = [-2, -1, -2, 1, -1, -2, -1, 2, 1, -2, 1, 2, 2, -1, 2, 1];
+    let i = 0;
+    while (i < 16) {
+        let nr = r + kd[i];
+        let nc = c + kd[i + 1];
+        if (on_board(nr, nc) && st[nr * 8 + nc] == 2 * by) { return true; }
+        i = i + 2;
+    }
+    // sliders and king
+    let dirs = [-1, -1, -1, 0, -1, 1, 0, -1, 0, 1, 1, -1, 1, 0, 1, 1];
+    i = 0;
+    while (i < 16) {
+        let dr = dirs[i];
+        let dc = dirs[i + 1];
+        let diag = dr != 0 && dc != 0;
+        let nr = r + dr;
+        let nc = c + dc;
+        let steps = 1;
+        while (on_board(nr, nc)) {
+            let p = st[nr * 8 + nc];
+            if (p != 0) {
+                if (sgn(p) == by) {
+                    let t = iabs(p);
+                    if (t == 5) { return true; }
+                    if (diag && t == 3) { return true; }
+                    if (!diag && t == 4) { return true; }
+                    if (t == 6 && steps == 1) { return true; }
+                }
+                stop;
+            }
+            nr = nr + dr;
+            nc = nc + dc;
+            steps = steps + 1;
+        }
+        i = i + 2;
+    }
+    return false;
+}
+
+fn king_square(list<i64> st, i64 side) -> i64 {
+    let i = 0;
+    while (i < 64) { if (st[i] == 6 * side) { return i; } i = i + 1; }
+    return -1;
+}
+
+fn in_check(list<i64> st, i64 side) -> bool {
+    let k = king_square(st, side);
+    if (k < 0) { return false; }
+    return attacked(st, k, -side);
+}
+
+// All moves that obey the piece movement rules (the king may still be left in check).
+fn pseudo_moves(list<i64> st, i64 side) -> list<i64> {
+    let out: list<i64> = [];
+    let sq = 0;
+    while (sq < 64) {
+        let p = st[sq];
+        if (p != 0 && sgn(p) == side) {
+            let t = iabs(p);
+            let r = row_of(sq);
+            let c = col_of(sq);
+            if (t == 1) {
+                let nr = r - side;
+                if (on_board(nr, c) && st[nr * 8 + c] == 0) {
+                    push(out, mk(sq, nr * 8 + c, 0));
+                    let start = 6;
+                    if (side == -1) { start = 1; }
+                    if (r == start && st[(nr - side) * 8 + c] == 0) { push(out, mk(sq, (nr - side) * 8 + c, 1)); }
+                }
+                let dc = -1;
+                while (dc <= 1) {
+                    if (on_board(nr, c + dc)) {
+                        let to = nr * 8 + c + dc;
+                        if (st[to] != 0 && sgn(st[to]) == -side) { push(out, mk(sq, to, 0)); }
+                        else if (to == st[69] && st[to] == 0) { push(out, mk(sq, to, 2)); }
+                    }
+                    dc = dc + 2;
+                }
+            } else if (t == 2) {
+                let kd = [-2, -1, -2, 1, -1, -2, -1, 2, 1, -2, 1, 2, 2, -1, 2, 1];
+                let i = 0;
+                while (i < 16) {
+                    let nr = r + kd[i];
+                    let nc = c + kd[i + 1];
+                    if (on_board(nr, nc) && sgn(st[nr * 8 + nc]) != side) { push(out, mk(sq, nr * 8 + nc, 0)); }
+                    i = i + 2;
+                }
+            } else {
+                let dirs = [-1, -1, -1, 0, -1, 1, 0, -1, 0, 1, 1, -1, 1, 0, 1, 1];
+                let i = 0;
+                while (i < 16) {
+                    let dr = dirs[i];
+                    let dc = dirs[i + 1];
+                    let diag = dr != 0 && dc != 0;
+                    let ok = true;
+                    if (t == 3 && !diag) { ok = false; }
+                    if (t == 4 && diag) { ok = false; }
+                    if (ok) {
+                        let nr = r + dr;
+                        let nc = c + dc;
+                        while (on_board(nr, nc)) {
+                            let q = st[nr * 8 + nc];
+                            if (q == 0) { push(out, mk(sq, nr * 8 + nc, 0)); }
+                            else {
+                                if (sgn(q) != side) { push(out, mk(sq, nr * 8 + nc, 0)); }
+                                stop;
+                            }
+                            if (t == 6) { stop; }
+                            nr = nr + dr;
+                            nc = nc + dc;
+                        }
+                    }
+                    i = i + 2;
+                }
+                if (t == 6) {   // castling
+                    let home = 60;
+                    let rk = 65;
+                    if (side == -1) { home = 4; rk = 67; }
+                    if (sq == home && !attacked(st, home, -side)) {
+                        if (st[rk] == 1 && st[home + 1] == 0 && st[home + 2] == 0 && st[home + 3] == 4 * side
+                            && !attacked(st, home + 1, -side) && !attacked(st, home + 2, -side)) { push(out, mk(sq, home + 2, 3)); }
+                        if (st[rk + 1] == 1 && st[home - 1] == 0 && st[home - 2] == 0 && st[home - 3] == 0 && st[home - 4] == 4 * side
+                            && !attacked(st, home - 1, -side) && !attacked(st, home - 2, -side)) { push(out, mk(sq, home - 2, 4)); }
+                    }
+                }
+            }
+        }
+        sq = sq + 1;
+    }
+    return out;
+}
+
+// Plays a move on a copy of the position.
+fn apply_move(list<i64> st, i64 m) -> list<i64> {
+    let n = copy(st);
+    let from = mv_from(m);
+    let to = mv_to(m);
+    let flag = mv_flag(m);
+    let p = n[from];
+    let side = sgn(p);
+    n[from] = 0;
+    n[69] = -1;
+    if (flag == 2) { n[to + 8 * side] = 0; }          // en passant: the pawn behind the target square
+    if (flag == 1) { n[69] = (from + to) / 2; }
+    if (flag == 3) { n[to + 1] = 0; n[to - 1] = 4 * side; }
+    if (flag == 4) { n[to - 2] = 0; n[to + 1] = 4 * side; }
+    n[to] = p;
+    if (iabs(p) == 1 && (row_of(to) == 0 || row_of(to) == 7)) { n[to] = 5 * side; }   // promotion
+    // castling rights
+    if (iabs(p) == 6) { if (side == 1) { n[65] = 0; n[66] = 0; } else { n[67] = 0; n[68] = 0; } }
+    if (from == 63 || to == 63) { n[65] = 0; }
+    if (from == 56 || to == 56) { n[66] = 0; }
+    if (from == 7 || to == 7) { n[67] = 0; }
+    if (from == 0 || to == 0) { n[68] = 0; }
+    n[64] = -side;
+    return n;
+}
+
+fn legal_moves(list<i64> st) -> list<i64> {
+    let side = st[64];
+    let all = pseudo_moves(st, side);
+    let out: list<i64> = [];
+    each (m in all) {
+        let n = apply_move(st, m);
+        if (!in_check(n, side)) { push(out, m); }
+    }
+    return out;
+}
+
+// ---- bot ----------------------------------------------------------------------------------------
+
+fn piece_value(i64 t) -> i64 {
+    if (t == 1) { return 100; }
+    if (t == 2) { return 320; }
+    if (t == 3) { return 330; }
+    if (t == 4) { return 500; }
+    if (t == 5) { return 900; }
+    return 0;
+}
+
+// Static evaluation from the point of view of the side to move.
+fn evaluate(list<i64> st) -> i64 {
+    let score = 0;
+    let sq = 0;
+    while (sq < 64) {
+        let p = st[sq];
+        if (p != 0) {
+            let t = iabs(p);
+            let s = sgn(p);
+            let r = row_of(sq);
+            let c = col_of(sq);
+            let v = piece_value(t);
+            let cd = iabs(2 * c - 7) + iabs(2 * r - 7);   // distance from the centre: 2 (centre) .. 14 (corner)
+            if (t == 2 || t == 3) { v = v + (14 - cd) * 3; }
+            if (t == 5) { v = v + (14 - cd); }
+            if (t == 1) {
+                let adv = r;
+                if (s == 1) { adv = 7 - r; }
+                v = v + adv * 6;
+                if (c == 3 || c == 4) { v = v + adv * 4; }
+            }
+            if (t == 6) {
+                let back = r == 7;
+                if (s == -1) { back = r == 0; }
+                if (back) { v = v + 15; }
+            }
+            score = score + s * v;
+        }
+        sq = sq + 1;
+    }
+    return score * st[64];
+}
+
+fn order_score(list<i64> st, i64 m) -> i64 {
+    let victim = iabs(st[mv_to(m)]);
+    let mover = iabs(st[mv_from(m)]);
+    if (victim > 0) { return 10 * piece_value(victim) - piece_value(mover) + 1000; }
+    if (mover == 1 && (row_of(mv_to(m)) == 0 || row_of(mv_to(m)) == 7)) { return 900; }
+    return 0;
+}
+
+fn sorted_moves(list<i64> st) -> list<i64> {
+    let ms = legal_moves(st);
+    let n = length(ms);
+    let scores: list<i64> = [];
+    each (m in ms) { push(scores, order_score(st, m)); }
+    // insertion sort by score, descending
+    let i = 1;
+    while (i < n) {
+        let m = ms[i];
+        let s = scores[i];
+        let j = i - 1;
+        while (j >= 0 && scores[j] < s) {
+            ms[j + 1] = ms[j];
+            scores[j + 1] = scores[j];
+            j = j - 1;
+        }
+        ms[j + 1] = m;
+        scores[j + 1] = s;
+        i = i + 1;
+    }
+    return ms;
+}
+
+fn search(list<i64> st, i64 depth, i64 alpha, i64 beta, i64 ply) -> i64 {
+    if (depth == 0) { return evaluate(st); }
+    let ms = sorted_moves(st);
+    if (length(ms) == 0) {
+        if (in_check(st, st[64])) { return -100000 + ply; }
+        return 0;
+    }
+    let best = -1000000;
+    each (m in ms) {
+        let score = -search(apply_move(st, m), depth - 1, -beta, -alpha, ply + 1);
+        if (score > best) { best = score; }
+        if (best > alpha) { alpha = best; }
+        if (alpha >= beta) { stop; }
+    }
+    return best;
+}
+
+fn best_move(list<i64> st, i64 depth, i64 noise) -> i64 {
+    let ms = sorted_moves(st);
+    let best = -1;
+    let best_score = -1000000;
+    each (m in ms) {
+        let score = -search(apply_move(st, m), depth - 1, -1000000, 1000000, 1);
+        if (noise > 0) { score = score + random(0, noise); }
+        if (score > best_score) { best_score = score; best = m; }
+    }
+    return best;
+}
+
+
+fn perft(list<i64> st, i64 d) -> i64 {
+    if (d == 0) { return 1; }
+    let n = 0;
+    each (m in legal_moves(st)) { n = n + perft(apply_move(st, m), d - 1); }
+    return n;
+}
+fn main() {
+    let p = new_position();
+    println(perft(p, 1), perft(p, 2), perft(p, 3));
+    let m = best_move(p, 2, 0);
+    println(m >= 0);
+}

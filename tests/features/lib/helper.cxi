@@ -1,0 +1,2 @@
+fn twice(i64 x) -> i64 { return x * 2; }
+fn bump() { counter = counter + 1; }

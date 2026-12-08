@@ -1,0 +1,5 @@
+terrain 41 41 4.022 1681
+particles true
+pixel true true
+screen shader 112233
+noise texture 32 32

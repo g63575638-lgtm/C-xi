@@ -1,0 +1,2 @@
+#connect (util.cxi);
+fn twice(i64 x) -> i64 { return x * 2; }

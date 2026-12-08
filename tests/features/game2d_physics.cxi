@@ -1,0 +1,51 @@
+#add core;
+#add game2d;
+
+// A pile of boxes and balls must settle down; a hero must walk over a tile map and jump.
+fn main() {
+    game_start(800, 600);
+    game_gravity(0.0, 900.0);
+    game_bounds(true);
+    let i = 0;
+    while (i < 40) {
+        let b = sprite_box(100.0 + to_float(i % 10) * 50.0, 50.0 + to_float(i / 10) * 45.0, 30.0, 30.0, 0xFFFFFF);
+        sprite_dynamic(b, true);
+        i = i + 1;
+    }
+    i = 0;
+    while (i < 20) {
+        let c = sprite_circle(150.0 + to_float(i) * 15.0, 20.0, 8.0, 0xFF0000);
+        sprite_dynamic(c, true);
+        sprite_bounce(c, 0.5);
+        i = i + 1;
+    }
+    let t = 0;
+    while (t < 600) { game_step(1.0 / 60.0); t = t + 1; }
+    let moving = 0;
+    let k = 1;
+    while (k <= sprite_count()) { if (sprite_speed(k) > 20.0) { moving = moving + 1; } k = k + 1; }
+    println("sprites", sprite_count(), "still moving", moving);
+
+    let level = "..........\n..........\n.P........\n##########\n";
+    game_start(320, 128);
+    tilemap_load(level, 32.0);
+    game_gravity(0.0, 1200.0);
+    game_bounds(true);
+    let m = tilemap_marks(level, "P", 32.0);
+    let hero = sprite_box(m[0], m[1], 24.0, 28.0, 0xFFFF00);
+    sprite_dynamic(hero, true);
+    let coin = sprite_circle(100.0, 80.0, 8.0, 0xFFE060);
+    sprite_sensor(coin, true);
+    sprite_set_tag(coin, "coin");
+    let got = 0;
+    t = 0;
+    while (t < 120) {
+        sprite_set_vx(hero, 150.0);
+        if (t == 40) { sprite_jump(hero, 420.0); }
+        game_step(1.0 / 60.0);
+        if (sprite_touching_tag(hero, "coin") != 0) { got = got + 1; }
+        t = t + 1;
+    }
+    println("hero on ground", sprite_on_ground(hero), "x", to_int(sprite_x(hero)), "coin touched", got > 0);
+    println("ray", ray_cast(0.0, 20.0, 300.0, 20.0), "los", line_of_sight(10.0, 10.0, 300.0, 10.0), line_of_sight(10.0, 10.0, 10.0, 120.0));
+}
