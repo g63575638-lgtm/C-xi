@@ -1,0 +1,19 @@
+#add gui;
+
+fn pick_theme(i64 id) {
+    let names = ["aero", "dark", "minimal", "glass", "neon", "retro", "pastel", "sunset", "paper", "maximal"];
+    theme(names[get_selected(id)]);
+}
+
+fn build_settings() {
+    screen("settings");
+    use_screen("settings");
+    heading("Settings", 40, 20);
+    label("Theme (changes the whole app instantly):", 40, 90);
+    let dd = dropdown(40, 120, 220, 36, ["aero", "dark", "minimal", "glass", "neon", "retro", "pastel", "sunset", "paper", "maximal"]);
+    on_change(dd, pick_theme);
+    checkbox("Enable sound", 40, 190);
+    slider(40, 230, 260, 0.0, 100.0, 40.0);
+    let back = button("← Back", 40, 360, 120, 40);
+    button_back(back);
+}

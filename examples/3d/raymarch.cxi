@@ -1,0 +1,99 @@
+// Ray marching with a C Xi shader: a bouncing blob, a floor, soft shadows and a glow -- no meshes at all.
+// The function `pixel` is called for every (4x4 block of) pixels; it casts a camera ray into a distance-field world.
+//   cxi run examples/3d/raymarch.cxi            (move the mouse: nothing, it is a pure demo; close the window to quit)
+#add core;
+#add math;
+#add gui;
+#add 3d;
+#add color;
+
+let tm = 0.0;
+let W = 640;
+let H = 400;
+
+// distance to the nearest surface of the world
+fn world(f64 x, f64 y, f64 z) -> f64 {
+    let by = 1.2 + 0.7 * abs(sin(tm * 2.0));
+    let blob = sqrt(x * x + (y - by) * (y - by) + z * z) - 1.0;
+    let bx = x - 2.6 * cos(tm);
+    let bz = z - 2.6 * sin(tm);
+    let orbit = sqrt(bx * bx + (y - 0.7) * (y - 0.7) + bz * bz) - 0.45;
+    let floor = y;
+    // a smooth union of the two balls
+    let k = 0.8;
+    let h = clamp(0.5 + 0.5 * (orbit - blob) / k, 0.0, 1.0);
+    let smooth = orbit * (1.0 - h) + blob * h - k * h * (1.0 - h);
+    return min(smooth, floor);
+}
+
+fn shade(f64 px, f64 py, f64 pz, f64 rx, f64 ry, f64 rz) -> i64 {
+    let e = 0.002;
+    let nx = world(px + e, py, pz) - world(px - e, py, pz);
+    let ny = world(px, py + e, pz) - world(px, py - e, pz);
+    let nz = world(px, py, pz + e) - world(px, py, pz - e);
+    let nl = sqrt(nx * nx + ny * ny + nz * nz) + 0.000001;
+    nx = nx / nl; ny = ny / nl; nz = nz / nl;
+    // light from the upper right, with a soft shadow
+    let lx = 0.5; let ly = 0.8; let lz = 0.35;
+    let ll = sqrt(lx * lx + ly * ly + lz * lz);
+    lx = lx / ll; ly = ly / ll; lz = lz / ll;
+    let diff = max(0.0, nx * lx + ny * ly + nz * lz);
+    let sh = 1.0;
+    let t = 0.05;
+    let i = 0;
+    while (i < 24) {
+        let d = world(px + lx * t, py + ly * t, pz + lz * t);
+        sh = min(sh, 8.0 * d / t);
+        t = t + clamp(d, 0.02, 0.6);
+        if (sh < 0.01 || t > 8.0) { stop; }
+        i = i + 1;
+    }
+    sh = clamp(sh, 0.0, 1.0);
+    let base = 0.9;
+    let r = 0.9; let g = 0.35; let b = 0.25;
+    if (py < 0.01) {   // checkered floor
+        let c = 0.0;
+        if ((floor(px) + floor(pz)) % 2.0 == 0.0) { c = 1.0; }
+        r = 0.25 + 0.5 * c; g = 0.28 + 0.5 * c; b = 0.35 + 0.5 * c;
+    }
+    let spec = pow(max(0.0, nx * (lx - rx) + ny * (ly - ry) + nz * (lz - rz)) / 1.7, 40.0);
+    let light = 0.18 + 0.85 * diff * sh;
+    let rr = clamp(r * light + spec * sh * 0.8, 0.0, 1.0);
+    let gg = clamp(g * light + spec * sh * 0.8, 0.0, 1.0);
+    let bb = clamp(b * light + spec * sh * 0.8, 0.0, 1.0);
+    return rgb(to_int(rr * 255.0), to_int(gg * 255.0), to_int(bb * 255.0));
+}
+
+fn pixel(f64 u, f64 v) -> i64 {
+    let ox = shader_eye_x(); let oy = shader_eye_y(); let oz = shader_eye_z();
+    let rx = shader_ray_x(u, v); let ry = shader_ray_y(u, v); let rz = shader_ray_z(u, v);
+    let t = 0.0;
+    let i = 0;
+    while (i < 64) {
+        let d = world(ox + rx * t, oy + ry * t, oz + rz * t);
+        if (d < 0.002) { return shade(ox + rx * t, oy + ry * t, oz + rz * t, rx, ry, rz); }
+        t = t + d;
+        if (t > 40.0) { stop; }
+        i = i + 1;
+    }
+    // sky
+    let k = clamp(ry * 1.5 + 0.35, 0.0, 1.0);
+    return rgb(to_int(70.0 + 120.0 * (1.0 - k)), to_int(110.0 + 100.0 * (1.0 - k)), to_int(200.0 + 50.0 * (1.0 - k)));
+}
+
+fn frame(f64 dt) {
+    tm = tm + dt;
+}
+
+fn main() {
+    window("Ray marching in C Xi", W, H);
+    let cv = canvas(0, 0, W, H);
+    let sc = scene(W, H);
+    camera(sc, 0.0, 2.6, 7.5, 0.0, 1.0, 0.0);
+    scene_screen_shader(sc, pixel);
+    shader_scale(sc, 4);            // one shader call per 4x4 pixels: change to 2 or 1 for a sharper (slower) picture
+    post_vignette(sc, 0.35);
+    scene_attach(sc, cv);
+    on_frame(frame);
+    gui_run();
+}

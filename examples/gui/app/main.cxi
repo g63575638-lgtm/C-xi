@@ -1,0 +1,16 @@
+// Several code files in one program: #connect joins them. Buttons switch between "screens".
+#add core;
+#add gui;
+#connect (home.cxi);
+#connect (gallery.cxi);
+#connect (settings.cxi);
+
+fn main() {
+    window("C Xi — multi-file app", 640, 440);
+    theme("aero");
+    build_home();        // defined in home.cxi
+    build_gallery();     // defined in gallery.cxi
+    build_settings();    // defined in settings.cxi
+    show_screen("home");
+    gui_run();
+}

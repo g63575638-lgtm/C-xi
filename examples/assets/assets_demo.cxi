@@ -1,0 +1,38 @@
+// External assets: put models and textures in the "assets" folder next to this file.
+// Files are found by their short name — no paths needed. Supported: OBJ+MTL models,
+// PNG / JPEG (baseline) / BMP / TGA / PPM images.
+#add core;
+#add 3d;
+#add gui;
+
+let sc = 0;
+let model = 0;
+
+fn spin(f64 dt) { object_rotate(model, 0.0, 45.0 * dt, 0.0); }
+
+fn main() {
+    window("Assets demo", 520, 420);
+    theme("dark");
+    sc = scene(520, 360);
+    scene_background(sc, 0x1B2433);
+    camera_orbit(sc, 30.0, 25.0, 6.0, 0.0, 0.0, 0.0);
+    light_direction(sc, -0.4, -1.0, -0.5, 0xFFFFFF, 1.0);
+
+    model = load_obj(sc, "cube.obj");                 // assets/cube.obj (+ cube.mtl)
+    object_position(model, -1.2, 0.2, 0.0);
+
+    let floor = quad(sc, 4.0, 4.0);                   // a textured plane
+    object_rotation(floor, -90.0, 0.0, 0.0);
+    object_position(floor, 0.0, -1.0, 0.0);
+    object_texture(floor, texture_load("tex.png"));   // assets/tex.png
+    object_texture_repeat(floor, 3.0, 3.0);
+
+    let spr = sprite(sc, texture_load("sprite.png"), 1.5, 1.5);   // an image that always faces the camera
+    object_position(spr, 1.6, 0.5, 0.0);
+
+    let c = canvas(0, 0, 520, 360);
+    scene_attach(sc, c);
+    on_frame(spin);
+    label("asset_exists(\"cube.obj\") = " + str(asset_exists("cube.obj")), 12, 372);
+    gui_run();
+}

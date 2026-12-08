@@ -1,0 +1,168 @@
+// PLATFORMER — a small 2D game built on the game2d module: tile map, physics, camera, particles, sounds.
+//
+//   A / D or arrows  run      Space / W / Up  jump      R  restart      F1  show collision boxes
+//
+// Collect all coins, stomp on... no, avoid the red walkers, do not fall into the pit. The level is a text picture:
+//   #  wall tile    1..9  other tiles    C  coin    E  enemy    P  player start
+#add core;
+#add gui;
+#add math;
+#add array;
+#add game2d;
+#add keyboards;
+#add audio;
+
+const VIEW_W = 800;
+const VIEW_H = 480;
+const TS = 32.0;
+
+let LEVEL = "..............................................................\n"
+          + "..............................................................\n"
+          + "..................C.C.C.......................................\n"
+          + "...............######........C..............C.C...............\n"
+          + "..........C..........................#####..........###.......\n"
+          + "......##########.....C.C...............................C......\n"
+          + "..P...................................E.....#####......####....\n"
+          + "###########....#############.....#########...............#######\n"
+          + "###########....#############.....#########...............#######\n"
+          + "###########....#############.....#########...............#######\n"
+          + "###########....#############.....#########...............#######\n"
+          + "###########....#############.....#########...............#######\n"
+          + "###########....#############.....#########...............#######\n"
+          + "###########....#############.....#########...............#######\n"
+          + "###########....#############.....#########...............#######\n";
+
+let hero = 0;
+let coins_left = 0;
+let score = 0;
+let lives = 3;
+let state = 0;          // 0 playing, 1 won, 2 game over
+let walkers: list<i64> = [];
+
+fn load_level() {
+    game_start(62.0 * TS, 15.0 * TS);
+    tilemap_load(LEVEL, TS);
+    tile_color(1, 0x5B7B4A);
+    game_background(0x7EC8F0);
+    game_gravity(0.0, 1500.0);
+    game_bounds(false);
+    coins_left = 0;
+    walkers = [];
+
+    let start = tilemap_marks(LEVEL, "P", TS);
+    hero = sprite_box(start[0], start[1], 22.0, 30.0, 0xFFC93C);
+    sprite_dynamic(hero, true);
+    sprite_set_outline(hero, 0x7A4B00);
+    sprite_friction(hero, 0.0);
+    sprite_set_layer(hero, 5);
+
+    let cs = tilemap_marks(LEVEL, "C", TS);
+    let i = 0;
+    while (i < length(cs)) {
+        let c = sprite_circle(cs[i], cs[i + 1], 9.0, 0xFFE24A);
+        sprite_sensor(c, true);
+        sprite_set_tag(c, "coin");
+        sprite_set_outline(c, 0xB38600);
+        coins_left = coins_left + 1;
+        i = i + 2;
+    }
+    let es = tilemap_marks(LEVEL, "E", TS);
+    i = 0;
+    while (i < length(es)) {
+        let e = sprite_box(es[i], es[i + 1] + 2.0, 26.0, 26.0, 0xE04040);
+        sprite_dynamic(e, true);
+        sprite_set_tag(e, "enemy");
+        sprite_friction(e, 0.0);
+        sprite_set_vx(e, -60.0);
+        push(walkers, e);
+        i = i + 2;
+    }
+    cam_follow(hero, 0.12);
+    cam_clamp(true);
+    state = 0;
+}
+
+fn main() {
+    window("Platformer (game2d)", VIEW_W, VIEW_H);
+    canvas(0, 0, VIEW_W, VIEW_H);
+    load_level();
+    on_frame(update);
+    gui_run();
+}
+
+fn update(f64 dt) {
+    if (key_pressed(KEY_R)) { score = 0; lives = 3; load_level(); }
+    if (key_pressed(KEY_F1)) { game_debug(true); }
+    if (state == 0) { control(dt); }
+    game_step(dt);
+    if (state == 0) { rules(); }
+    game_draw();
+    hud();
+}
+
+fn control(f64 dt) {
+    let dir = 0.0;
+    if (key_down(KEY_LEFT) || key_down(KEY_A)) { dir = dir - 1.0; }
+    if (key_down(KEY_RIGHT) || key_down(KEY_D)) { dir = dir + 1.0; }
+    // accelerate smoothly on the ground, a little less in the air
+    let want = dir * 230.0;
+    let vx = sprite_vx(hero);
+    let rate = 1800.0;
+    if (!sprite_on_ground(hero)) { rate = 900.0; }
+    sprite_set_vx(hero, move_towards(vx, want, rate * dt));
+    if (key_pressed(KEY_SPACE) || key_pressed(KEY_W) || key_pressed(KEY_UP)) {
+        if (sprite_jump(hero, 560.0)) { sfx_jump(); }
+    }
+    // walkers turn around at walls
+    let i = 0;
+    while (i < length(walkers)) {
+        let w = walkers[i];
+        if (sprite_alive(w)) {
+            if (sprite_on_wall(w)) { sprite_set_vx(w, -sign_nz(sprite_vx(w)) * 60.0); }
+            if (sprite_vx(w) == 0.0) { sprite_set_vx(w, 60.0); }
+        }
+        i = i + 1;
+    }
+}
+
+fn rules() {
+    let c = sprite_touching_tag(hero, "coin");
+    if (c != 0) {
+        particles_burst(sprite_x(c), sprite_y(c), 14, 0xFFE24A, 160.0, 0.5, 3.0);
+        sprite_destroy(c);
+        sfx_coin();
+        score = score + 100;
+        coins_left = coins_left - 1;
+        if (coins_left == 0) { state = 1; sfx_win(); }
+    }
+    let e = sprite_touching_tag(hero, "enemy");
+    if (e != 0) {
+        if (sprite_vy(hero) > 80.0 && sprite_y(hero) < sprite_y(e) - 8.0) {   // jumped on its head
+            particles_burst(sprite_x(e), sprite_y(e), 18, 0xE04040, 200.0, 0.6, 3.0);
+            sprite_destroy(e);
+            sprite_set_vy(hero, -380.0);
+            score = score + 250;
+            sfx_hit();
+            cam_shake(4.0, 0.2);
+        } else { hurt(); }
+    }
+    if (sprite_y(hero) > 16.0 * TS) { hurt(); }
+}
+
+fn hurt() {
+    lives = lives - 1;
+    sfx_explosion();
+    cam_shake(10.0, 0.4);
+    if (lives <= 0) { state = 2; sfx_lose(); return; }
+    let start = tilemap_marks(LEVEL, "P", TS);
+    sprite_set_pos(hero, start[0], start[1]);
+    sprite_set_vel(hero, 0.0, 0.0);
+}
+
+fn hud() {
+    canvas_font(20.0, "sans", true);
+    fill_color(0x000000);
+    draw_text("Score " + to_str(score) + "    Coins left " + to_str(coins_left) + "    Lives " + to_str(lives), 14.0, 12.0);
+    if (state == 1) { canvas_font(44.0, "sans", true); fill_color(0x1D6B1D); draw_text_centered("YOU WIN!  (R = again)", 400.0, 220.0); }
+    if (state == 2) { canvas_font(44.0, "sans", true); fill_color(0x992222); draw_text_centered("GAME OVER  (R = again)", 400.0, 220.0); }
+}

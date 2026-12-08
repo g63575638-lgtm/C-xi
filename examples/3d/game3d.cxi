@@ -1,0 +1,99 @@
+// Mini 3D game: collect all coins. WASD / arrows - move, Space - jump, R - restart.
+// Shows: scene_attach (the scene runs by itself in the background), physics, keyboards, camera_follow.
+#add core;
+#add array;
+#add math;
+#add gui;
+#add 3d;
+#add keyboards;
+
+let world = 0;
+let hero = 0;
+let coins: list<i64> = [];
+let score = 0;
+let status = 0;
+let cv = 0;
+
+fn build_world() {
+    objects_clear(world);
+    coins = [];
+    score = 0;
+    scene_sky(world, 0x2B6CB0, 0xBEE3F8);
+    scene_gravity(world, 0.0, -22.0, 0.0);
+    scene_floor(world, -3.0, false);
+
+    let ground = box(world, 14.0, 1.0, 14.0);
+    object_position(ground, 0.0, -0.5, 0.0);
+    object_checker(ground, 0xF7FAFC, 0xA0AEC0, 14.0);
+    object_solid(ground, true);
+
+    // platforms (solid objects dynamic bodies cannot pass through)
+    let k = 0;
+    while (k < 4) {
+        let p = box(world, 2.5, 0.6, 2.5);
+        object_position(p, -4.0 + 2.6 * k, 0.3 + 0.9 * k, -3.0 + 1.4 * k);
+        object_color(p, 0xED8936);
+        object_solid(p, true);
+        object_shadow(p, true);
+        k = k + 1;
+    }
+
+    // coins spin by themselves: spin() is applied every frame
+    let i = 0;
+    while (i < 8) {
+        let a = i * 0.785398;
+        let c = cylinder(world, 0.35, 0.08, 24);
+        object_rotation(c, 90.0, 0.0, 0.0);
+        object_position(c, 4.5 * cos(a), 0.7 + 0.12 * i, 4.5 * sin(a));
+        object_color(c, 0xF6E05E);
+        object_shininess(c, 90.0, 1.0);
+        object_spin(c, 0.0, 0.0, 180.0);
+        object_name(c, "coin");
+        push(coins, c);
+        i = i + 1;
+    }
+
+    hero = sphere(world, 0.5, 28);
+    object_position(hero, 0.0, 2.0, 5.5);
+    object_color(hero, 0xE53E3E);
+    object_shininess(hero, 70.0, 0.9);
+    object_dynamic(hero, true);
+    object_bounce(hero, 0.15);
+    object_friction(hero, 6.0);
+    object_shadow(hero, true);
+    camera_follow(world, hero, 0.0, 5.0, 8.0, 0.25);
+}
+
+fn on_touch(i64 a, i64 b) {
+    let other = a;
+    if (a == hero) { other = b; }
+    if (object_name_of(other) == "coin") {
+        object_destroy(other);
+        score = score + 1;
+        set_text(status, "Coins: " + str(score) + " / 8");
+    }
+}
+
+fn frame(f64 dt) {
+    let speed = 7.0;
+    let vx = axis_x() * speed;
+    let vz = -axis_y() * speed;
+    object_velocity(hero, vx, object_vy(hero), vz);
+    if (key_pressed(KEY_SPACE) && object_on_ground(hero)) { object_push(hero, 0.0, 9.0, 0.0); }
+    if (key_pressed(KEY_R) || object_y(hero) < -6.0) { build_world(); set_text(status, "Coins: 0 / 8"); }
+    if (score == 8) { set_text(status, "You win!  (R - restart)"); }
+}
+
+fn main() {
+    window("3D game", 760, 520);
+    theme("dark");
+    status = label("Coins: 0 / 8", 20, 12);
+    cv = canvas(20, 50, 720, 440);
+    world = scene(720, 440);
+    scene_quality(world, 1);
+    build_world();
+    scene_on_collide(world, on_touch);
+    scene_attach(world, cv);
+    on_frame(frame);
+    gui_run();
+}

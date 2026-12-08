@@ -1,0 +1,52 @@
+// AUDIO — sound effects without any files, a melody built from notes, and (optionally) your own mp3 / wav files.
+//
+//   cxi run examples/audio/audio_demo.cxi
+//
+// To use a music file: put it next to this program (e.g. theme.mp3), uncomment the #addasset line and the music_loop line.
+// #addasset (theme.mp3);        <- builds the file INTO the program, so the finished program needs no extra files
+#add core;
+#add array;
+#add gui;
+#add audio;
+
+fn main() {
+    println("sound player: " + audio_backend());
+    window("C Xi audio", 460, 300);
+    let names = ["coin", "jump", "hit", "explosion", "powerup", "laser", "click", "win", "lose"];
+    let i = 0;
+    while (i < length(names)) {
+        let b = button(names[i], 20 + (i % 3) * 140, 20 + (i / 3) * 56, 128, 44);
+        on_click(b, play_effect);
+        i = i + 1;
+    }
+    let m = button("Play a melody", 20, 200, 200, 44);
+    on_click(m, play_melody);
+    let q = button("Stop all", 240, 200, 200, 44);
+    on_click(q, stop_it);
+    // music_loop("theme.mp3");
+    gui_run();
+}
+
+fn play_effect(i64 id) {
+    let s = sfx(get_text(id));     // sfx("coin") -> a sound you can keep and play again and again
+    sound_play(s);
+}
+
+fn play_melody(i64 id) {
+    // C major scale, then back: a list of frequencies (Hz); 0 is a pause
+    let steps = [0, 2, 4, 5, 7, 9, 11, 12];
+    let notes: list<f64> = [];
+    let n = 0;
+    while (n < 8) { push(notes, note_freq(60 + steps[n])); n = n + 1; }
+    push(notes, 0.0);
+    push(notes, note_freq(72));
+    push(notes, note_freq(67));
+    push(notes, note_freq(64));
+    push(notes, note_freq(60));
+    let s = sound_melody(notes, 160.0, 3, 0.4);      // wave 3 = triangle
+    sound_play(s);
+}
+
+fn stop_it(i64 id) {
+    audio_stop_all();
+}
