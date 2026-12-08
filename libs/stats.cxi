@@ -1,0 +1,55 @@
+// stats — basic statistics for lists of numbers.
+//
+//   #add stats;
+//   let xs = [2.0, 4.0, 4.0, 5.0];
+//   println(mean_of(xs), stddev_of(xs), median_of(xs));
+#add array;
+#add math;
+
+fn sum_of(list<f64> xs) -> f64 {
+    let s = 0.0;
+    each (x in xs) { s = s + x; }
+    return s;
+}
+
+fn mean_of(list<f64> xs) -> f64 {
+    if (length(xs) == 0) { return 0.0; }
+    return sum_of(xs) / length(xs);
+}
+
+fn variance_of(list<f64> xs) -> f64 {
+    if (length(xs) == 0) { return 0.0; }
+    let m = mean_of(xs);
+    let s = 0.0;
+    each (x in xs) { s = s + (x - m) * (x - m); }
+    return s / length(xs);
+}
+
+fn stddev_of(list<f64> xs) -> f64 { return sqrt(variance_of(xs)); }
+
+fn median_of(list<f64> xs) -> f64 {
+    let n = length(xs);
+    if (n == 0) { return 0.0; }
+    let c = copy_list(xs);
+    sort(c);
+    if (n % 2 == 1) { return c[n / 2]; }
+    return (c[n / 2 - 1] + c[n / 2]) / 2.0;
+}
+
+fn min_of(list<f64> xs) -> f64 {
+    let m = xs[0];
+    each (x in xs) { if (x < m) { m = x; } }
+    return m;
+}
+
+fn max_of(list<f64> xs) -> f64 {
+    let m = xs[0];
+    each (x in xs) { if (x > m) { m = x; } }
+    return m;
+}
+
+fn copy_list(list<f64> xs) -> list<f64> {
+    let out: list<f64> = [];
+    each (x in xs) { push(out, x); }
+    return out;
+}
